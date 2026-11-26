@@ -3,6 +3,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <sstream>
 
 
 /*
@@ -108,45 +109,49 @@ LexerError::LexerError(LexerErrorType type, const std::string &message,
   this->source = source;
 }
 
-LexerError::~LexerError() { std::exit(1); }
+LexerError::~LexerError() {  }
 
-std::string LexerError::errorPart(){
-  std::vector<std::string> splitedSource = {};
-  std::string stringPacket = "";
-
-  for (int i = 0; i < source.length(); i++){
-    if (source[i] == '\n'){
-      splitedSource.push_back(stringPacket);
-      stringPacket = "";
-    }
-    else
-      stringPacket += source[i];
-    
+std::string LexerError::errorPart() const{
+  std::istringstream stream(source);
+  std::string text;
+  unsigned int index = 0;
+  while (std::getline(stream, text))
+  {
+    if (index == line)
+      return text;
+    index++;
   }
-  splitedSource.push_back(stringPacket);
-  return splitedSource[this->line];
+  return "";
 }
 
-void LexerError::report()
+void LexerError::report() const
 {
-  bool columnMode = false;
-  std::cerr << "LexerError at " << __FILE__ << " in ";
-  std::cerr << "(line: " << line + 1 << ", " << "column: " << column + 1 << ")\n";
-  std::cerr << "\t" << errorPart() << "\n\t";
-  for (int i = 0; i < errorPart().length(); i++){
-    if (i == column){
-        columnMode = true;
-    }
-    if (columnMode)
-      std::cerr << "^";
-    else
-      std::cerr << " ";
-    
-  }
-  std::cerr << "\n";
+  std::string text = errorPart();
+  std::cerr << "LexerError (line " << line + 1 << ", column " << column + 1 << ")\n";
+  std::cerr << "\t" << text << "\n";
+  std::cerr << "\t" << std::string(column + 1, ' ') << "^\n";
   std::cerr << "Type " << static_cast<int>(type) << ": " << message << "\n";
 }
+/*
+   ----ERRORLIST----
+*/
+void ErrorList::append(const LexerError& error)
+{
+  errors.push_back(error);
+}
 
+bool ErrorList::hasErrors() const{
+    return !errors.empty();
+}
+
+void ErrorList::show() const
+{
+  for (const LexerError &error : errors)
+  {
+    error.report();
+    std::cout << "\n";
+  }
+}
 /*
    ----TOKENIZER----
 */
@@ -169,6 +174,8 @@ Token Tokenizer::whitespace()
     lexer.advance();
     return Token(TokenType::NEWLINE, "", startLine, startColumn);
   }
+
+  
   lexer.advance();
   return Token(TokenType::SKIP, "", lexer.line, lexer.column);
 }
@@ -200,9 +207,8 @@ Token Tokenizer::number()
     }
     else
     {
-      LexerError(LexerErrorType::FaultyFloat, "there is a no number after '.'",
-                 lexer.line, lexer.column, source)
-          .report();
+      errorList.append(LexerError(LexerErrorType::FaultyFloat, "there is a no number after '.'",
+                 lexer.line, lexer.column, source));
     }
   }
   if (isFloat)
@@ -292,10 +298,16 @@ Token Tokenizer::alpha()
   // Library keywords
   else if (parsedAlpha == "include")
     return Token(TokenType::INCLUDE, parsedAlpha, lexer.line, lexer.column);
-  // Return normal ID
+  
+  // OOP keywords
+  else if (parsedAlpha == "class")
+    return Token(TokenType::CLASS, parsedAlpha, lexer.line, lexer.column);
+
+  else if (parsedAlpha == "this")
+    return Token(TokenType::THIS, parsedAlpha, lexer.line, lexer.column);
+  // Return normal ID  
   return Token(TokenType::ID, parsedAlpha, lexer.line, lexer.column);
 
-  return Token(TokenType::ID, parsedAlpha, lexer.line, lexer.column);
 }
 
 Token Tokenizer::string()
@@ -333,9 +345,9 @@ Token Tokenizer::string()
         break;
 
       default:
-        LexerError(LexerErrorType::InvalidEscapeSequence, "invalid escape sequence",
-                   lexer.line, lexer.column, source)
-            .report();
+        errorList.append(LexerError(LexerErrorType::InvalidEscapeSequence, "invalid escape sequence",
+                   lexer.line, lexer.column, source));
+
         break;
       }
 
@@ -348,9 +360,8 @@ Token Tokenizer::string()
   }
   if (ch == '\0')
   {
-    LexerError(LexerErrorType::FaultyString, "there is a string that is not closed",
-               lexer.line, lexer.column, source)
-        .report();
+    errorList.append(LexerError(LexerErrorType::FaultyString, "there is a string that is not closed",
+               lexer.line, lexer.column, source));
   }
 
   lexer.advance();
@@ -393,7 +404,7 @@ Token Tokenizer::op()
   case '*':
     lexer.advance();
     return Token(TokenType::MULT, "*", lexer.line, lexer.column);
-    lexer.advance();
+
   case '/':
     lexer.advance();
     return Token(TokenType::DIVIDE, "/", lexer.line, lexer.column);
@@ -490,6 +501,9 @@ Token Tokenizer::punctuation()
   return Token(TokenType::SKIP, "", lexer.line, lexer.column);
 }
 
+ErrorList Tokenizer::getErrors() const{
+  return errorList;
+}
 TokenList Tokenizer::tokenize()
 {
   char ch = lexer.peek();
@@ -520,7 +534,7 @@ TokenList Tokenizer::tokenize()
     {
       tokenList.append(punctuation());
     }
-    else if (ch == '\n' || ch == ' ')
+    else if (ch == '\n' || ch == ' ' || ch == '\t' || ch == '\r')
     {
       Token token = whitespace();
       if (token.type != TokenType::SKIP)
@@ -529,11 +543,13 @@ TokenList Tokenizer::tokenize()
 
     else{
       if (ch != '\0'){
-        LexerError(LexerErrorType::UnexpectedChar, "there is a unexpected char", lexer.line, lexer.column, source).report();
+        errorList.append(LexerError(LexerErrorType::UnexpectedChar, "there is a unexpected char", lexer.line, lexer.column, source));
+        lexer.advance();
       }
     }
     
   }
   tokenList.append(Token(TokenType::ENDFILE, "", lexer.line, lexer.column));
   return tokenList;
+
 }

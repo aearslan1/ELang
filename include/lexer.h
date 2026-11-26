@@ -74,18 +74,25 @@ enum class TokenType {
     LBRACE,
     RBRACE,
 
+    //Whitespaces
     NEWLINE,
     TAB,
     SKIP,
     ENDFILE,
     UNKNOWN,
 
+    // Punctions
     DOT,
     COMMA,
     COLON,
     SEMICOLON,
 
+    // Libs
     INCLUDE,
+
+    // OOP
+    CLASS,
+    THIS,
 
 };
 
@@ -159,17 +166,27 @@ class LexerError{
         
         LexerError(LexerErrorType type, const std::string& message, unsigned int line, unsigned int column, const std::string& source);
         ~LexerError();
-        std::string errorPart();
-        void report();
+        std::string errorPart() const;
+        void report() const;
 };
 
+class ErrorList{
+    std::vector<LexerError> errors;  
+    
+    public:
+        void append(const LexerError &error);
+        bool hasErrors() const;
+        void show() const;
+
+};
 //Tokenizer class
 class Tokenizer{
     Lexer lexer;
     TokenList tokenList;
     std::string source;
-
+    ErrorList errorList;
     public:
+        
         explicit Tokenizer(const std::string& source);
         Token whitespace(); // NEWLINE, TAB ...
         Token number(); // INTEGER, FLOAT
@@ -177,6 +194,6 @@ class Tokenizer{
         Token string(); // "HELLO WORLD!"
         Token op(); // +, -, *, /, %
         Token punctuation(); // (, ), [, ], {, }
-
         TokenList tokenize();
+        ErrorList getErrors() const;
 };
