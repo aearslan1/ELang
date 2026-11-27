@@ -30,6 +30,7 @@ enum class TokenType {
     IF,
     ELIF,
     ELSE,
+    END,
 
     // Functions
     FUNCDEFINE,
@@ -149,9 +150,11 @@ class Lexer {
         //get position + offset char
         char look(const int& offset) const;
 
+        //returns positon + offset char in source
         char jump (const int& offset);
-        //add 1 to row info and turn to 0 to column
-        void newline();
+
+        //is position legal
+        bool isEnd() const; 
 };
 
 //LexerError class
